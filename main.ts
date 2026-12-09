@@ -78,6 +78,8 @@ const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
 /**
  * Write the screenshots into `to`: every `*.png.b64` in the repo is base64-decoded into
  * the real PNG it names, and any plain image file already there is copied as-is.
+ * As a fallback, plain PNG/JPEG files sitting at the repository root are copied too
+ * (handy when the images were uploaded to the repo root from a phone).
  * Returns the output image names. The gate and the dossier read these decoded PNGs.
  */
 function writeScreenshots(from: string, to: string): string[] {
@@ -98,6 +100,16 @@ function writeScreenshots(from: string, to: string): string[] {
       copyFileSync(path, join(to, name));
       shots.push(name);
     }
+  }
+  // Fallback: plain images uploaded to the repository root.
+  for (const name of readdirSync(here)) {
+    if (name.startsWith('.')) continue;
+    if (!/\.(png|jpe?g)$/i.test(name)) continue;
+    if (shots.includes(name)) continue;
+    const path = join(here, name);
+    if (!statSync(path).isFile()) continue;
+    copyFileSync(path, join(to, name));
+    shots.push(name);
   }
   return shots;
 }
