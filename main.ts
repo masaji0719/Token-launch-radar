@@ -2,8 +2,10 @@
 //
 // The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), scores
 // every pre-token protocol with the model in lib/model.ts, writes the ranked board to
-// /output/board.json, and copies this repository's dashboard/ and screenshots/ to /output. Last, it
-// writes /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
+// /output/board.json, and copies this repository's dashboard/ to /output. The screenshots are
+// stored in the repository as base64 text (screenshots/*.png.b64) because the repo holds text;
+// this program decodes them back into real PNGs in /output/screenshots. Last, it writes
+// /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
 //
 // The dashboard is a static page, no framework and no network: dashboard/index.html, dashboard/app.css
 // and dashboard/app.js read /output/data.js, which this program writes from the same board. The page
@@ -14,6 +16,7 @@
 //
 // The program is deterministic: two runs on the same snapshot write the same bytes.
 
+import { Buffer } from 'node:buffer';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +74,35 @@ function copyFiles(from: string, to: string): string[] {
 }
 
 const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
-const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
+
+/**
+ * Write the screenshots into `to`: every `*.png.b64` in the repo is base64-decoded into
+ * the real PNG it names, and any plain image file already there is copied as-is.
+ * Returns the output image names. The gate and the dossier read these decoded PNGs.
+ */
+function writeScreenshots(from: string, to: string): string[] {
+  if (!existsSync(from)) return [];
+  mkdirSync(to, { recursive: true });
+  const names = readdirSync(from);
+  const shots: string[] = [];
+  for (const name of names) {
+    if (name.startsWith('.')) continue;
+    const path = join(from, name);
+    if (!statSync(path).isFile()) continue;
+    if (name.endsWith('.b64')) {
+      const outName = name.slice(0, -4);
+      writeFileSync(join(to, outName), Buffer.from(readFileSync(path, 'utf8').replace(/\s+/g, ''), 'base64'));
+      shots.push(outName);
+    } else if (!names.includes(`${name}.b64`)) {
+      // A plain image is copied only when no base64 twin of it exists.
+      copyFileSync(path, join(to, name));
+      shots.push(name);
+    }
+  }
+  return shots;
+}
+
+const shots = writeScreenshots(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
   process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);
   process.exit(1);
