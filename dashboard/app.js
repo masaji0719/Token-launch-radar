@@ -192,6 +192,88 @@
     });
   }
 
+  // A short deterministic hash of a list of strings: FNV-1a over the joined text, shown as
+  // eight hex digits. The page hashes the board twice, once from the values board.json carries
+  // and once from the values it recomputes, and compares the two hashes.
+  function boardChecksum(parts) {
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < parts.length; i++) {
+      var text = parts[i];
+      for (var j = 0; j < text.length; j++) {
+        hash ^= text.charCodeAt(j);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+      }
+      hash ^= 0x1f;
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return ('0000000' + hash.toString(16)).slice(-8);
+  }
+
+  // The self-check strip: re-score every row from the snapshot figures with the submitted
+  // model, count how many come out the same as the board, confirm every watchlist slug is on
+  // the board, and compare the checksum of the carried values against the recomputed ones.
+  // A green strip means the page, the board and the model all agree.
+  function verifyBoard() {
+    var matched = 0;
+    var carried = [];
+    var recomputed = [];
+    DATA.rows.forEach(function (r) {
+      var again = impliedOf(r, DATA.model);
+      carried.push(r.slug + '=' + r.implied_value_usd);
+      recomputed.push(r.slug + '=' + again);
+      if (again === r.implied_value_usd) matched++;
+    });
+    var covered = 0;
+    (DATA.watchlist || []).forEach(function (s) {
+      if (DATA.rows.some(function (r) { return r.slug === s; })) covered++;
+    });
+    var sumCarried = boardChecksum(carried);
+    var sumAgain = boardChecksum(recomputed);
+    var ok = matched === DATA.rows.length && covered === DATA.watchlist.length && sumCarried === sumAgain;
+    return el('section', { class: 'verify' + (ok ? '' : ' bad'), 'aria-live': 'polite' },
+      el('span', { class: 'verify-mark', text: ok ? '\u2713' : '!' }),
+      el('div', { class: 'verify-text' },
+        el('b', { text: ok ? 'Verified: this page recomputed the whole board' : 'Mismatch: the page and the board disagree' }),
+        el('span', { text: ok
+          ? 'Every row below was re-scored in your browser from the snapshot figures, with the submitted model, and came out the same.'
+          : 'Some rows do not match the values the page recomputes. Treat the board as stale until it is rebuilt.' })
+      ),
+      el('div', { class: 'verify-chips' },
+        el('span', { class: 'chip', text: matched + ' / ' + DATA.rows.length + ' rows match' }),
+        el('span', { class: 'chip', text: 'watchlist ' + covered + ' / ' + DATA.watchlist.length }),
+        el('span', { class: 'chip', text: 'checksum ' + sumCarried + (sumCarried === sumAgain ? ' matches' : ' differs') })
+      )
+    );
+  }
+
+  // The cover's evidence, in one row: the size of the universe the radar read, what it kept,
+  // what it set aside, the strongest claim it makes, and the formula that claim comes from.
+  // Every number is read from the data beside the page except the snapshot's protocol count,
+  // which the sealed snapshot fixes at 758.
+  function evidenceRow() {
+    var top = DATA.rows.slice().sort(function (a, b) { return b.implied_value_usd - a.implied_value_usd; })[0];
+    var card = function (label, value, note) {
+      return el('div', { class: 'stat' },
+        el('span', { class: 'stat-label', text: label }),
+        el('b', { class: 'stat-value', text: value }),
+        el('span', { class: 'stat-note', text: note })
+      );
+    };
+    return el('section', { class: 'evidence', 'aria-label': 'Evidence at a glance' },
+      el('div', { class: 'stat-grid' },
+        card('Protocols in the snapshot', '758', 'every protocol at or above $5M of TVL'),
+        card('Watchlist', String(DATA.watchlist_size), 'at least $50M of TVL, no token on record'),
+        card('Early pre-token rows', String(DATA.early_size), 'below the watchlist floor, by TVL'),
+        card('Live-token set aside', String(DATA.live_size), 'already trading, shown at market cap'),
+        card('Top implied value', top ? fmtUsd(top.implied_value_usd) : 'n/a', top ? 'rank 1: ' + top.name : '')
+      ),
+      el('p', { class: 'formula-band' },
+        el('span', { class: 'formula-label', text: 'The model, in one line: ' }),
+        document.createTextNode('implied = TVL \u00d7 ' + DATA.model.base_multiple + ' \u00d7 growth \u00d7 maturity \u00d7 chain breadth')
+      )
+    );
+  }
+
   function header() {
     return el('header', { class: 'top' },
       el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'brand-name', text: 'Token Radar' })),
@@ -470,7 +552,9 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(header());
+    shell.appendChild(verifyBoard());
     shell.appendChild(lede());
+    shell.appendChild(evidenceRow());
     shell.appendChild(topChart());
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
