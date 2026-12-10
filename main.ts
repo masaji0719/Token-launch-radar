@@ -111,6 +111,16 @@ function writeScreenshots(from: string, to: string): string[] {
     copyFileSync(path, join(to, name));
     shots.push(name);
   }
+  // Phone uploads get random names (IMG-...WA....jpg), so alphabetical order
+  // is not the intended order. An optional screenshots-order.txt at the repo
+  // root pins it: one file name per line, board first, then detail, then
+  // filtered. Names not listed keep their relative order at the end.
+  const orderFile = join(here, 'screenshots-order.txt');
+  if (existsSync(orderFile)) {
+    const wanted = readFileSync(orderFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const rank = new Map(wanted.map((name, i) => [name, i]));
+    shots.sort((a, b) => (rank.get(a) ?? wanted.length) - (rank.get(b) ?? wanted.length));
+  }
   return shots;
 }
 
