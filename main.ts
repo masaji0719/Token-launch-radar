@@ -17,7 +17,7 @@
 // The program is deterministic: two runs on the same snapshot write the same bytes.
 
 import { Buffer } from 'node:buffer';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
@@ -115,14 +115,22 @@ function writeScreenshots(from: string, to: string): string[] {
     shots.push(name);
   }
   // Phone uploads get random names (IMG-...WA....jpg), so alphabetical order
-  // is not the intended order. An optional screenshots-order.txt at the repo
-  // root pins it: one file name per line, board first, then detail, then
-  // filtered. Names not listed keep their relative order at the end.
+  // is not the intended order, and the dossier takes the first screenshot by
+  // name as the cover. An optional screenshots-order.txt at the repo root
+  // pins it: one file name per line, board first, then detail, then
+  // filtered. Each listed file is renamed in the output to `<n>-<name>` so
+  // name order is the intended order. Names not listed keep their name.
   const orderFile = join(here, 'screenshots-order.txt');
   if (existsSync(orderFile)) {
     const wanted = readFileSync(orderFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const rank = new Map(wanted.map((name, i) => [name, i]));
-    shots.sort((a, b) => (rank.get(a) ?? wanted.length) - (rank.get(b) ?? wanted.length));
+    for (let i = 0; i < wanted.length; i++) {
+      const name = wanted[i]!;
+      const at = shots.indexOf(name);
+      if (at < 0) continue;
+      const outName = `${i + 1}-${name}`;
+      renameSync(join(to, name), join(to, outName));
+      shots[at] = outName;
+    }
   }
   return shots;
 }
