@@ -83,22 +83,25 @@ const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
  * Returns the output image names. The gate and the dossier read these decoded PNGs.
  */
 function writeScreenshots(from: string, to: string): string[] {
-  if (!existsSync(from)) return [];
   mkdirSync(to, { recursive: true });
-  const names = readdirSync(from);
   const shots: string[] = [];
-  for (const name of names) {
-    if (name.startsWith('.')) continue;
-    const path = join(from, name);
-    if (!statSync(path).isFile()) continue;
-    if (name.endsWith('.b64')) {
-      const outName = name.slice(0, -4);
-      writeFileSync(join(to, outName), Buffer.from(readFileSync(path, 'utf8').replace(/\s+/g, ''), 'base64'));
-      shots.push(outName);
-    } else if (!names.includes(`${name}.b64`)) {
-      // A plain image is copied only when no base64 twin of it exists.
-      copyFileSync(path, join(to, name));
-      shots.push(name);
+  // The screenshots/ folder may not exist at all (phone uploads go to the
+  // repo root instead); that must not skip the root fallback below.
+  if (existsSync(from)) {
+    const names = readdirSync(from);
+    for (const name of names) {
+      if (name.startsWith('.')) continue;
+      const path = join(from, name);
+      if (!statSync(path).isFile()) continue;
+      if (name.endsWith('.b64')) {
+        const outName = name.slice(0, -4);
+        writeFileSync(join(to, outName), Buffer.from(readFileSync(path, 'utf8').replace(/\s+/g, ''), 'base64'));
+        shots.push(outName);
+      } else if (!names.includes(`${name}.b64`)) {
+        // A plain image is copied only when no base64 twin of it exists.
+        copyFileSync(path, join(to, name));
+        shots.push(name);
+      }
     }
   }
   // Fallback: plain images uploaded to the repository root.
