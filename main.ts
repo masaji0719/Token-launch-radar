@@ -152,5 +152,6 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
+    `token radar: ${radar.model.version} fitted on ${radar.model.training_n} live-token protocols: R2 ${radar.model.r2}, leave-one-out median error ${radar.model.loo_median_pct}%, walk-forward ${radar.model.walk_forward.map((f) => `${f.median_pct}%`).join('/')}\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
